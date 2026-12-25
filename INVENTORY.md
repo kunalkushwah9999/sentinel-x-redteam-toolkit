@@ -1,12 +1,12 @@
-# Module Inventory (`v0.3.0`)
+# Module Inventory (`v0.4.0`)
 
 Honest status labels:
-- **Unit Tested**: Passed local `pytest` unit tests against synthetic fixtures.
+- **Unit Tested**: Passed local `pytest` unit tests against positive and negative synthetic fixtures.
 - **Integration Tested (Local Mock)**: Passed against an ephemeral `127.0.0.1` Python `http.server` fixture.
 - **Lab Verified**: Not yet run against external OWASP Juice Shop / DVWA / WebGoat / crAPI containers in this environment.
-- **Not Implemented**: Intentionally omitted or outside safe offline/loopback scope.
+- **Not Implemented**: Intentionally excluded or unsupported offline/loopback scope.
 
-## Batches 1–2 — Offline Analysis, Import & Reporting (`21` Modules)
+## Batches 1–2 — Offline Analysis, Import & Reporting (`20` Functional Modules + CLI)
 
 | Module Path | CLI Subcommand | Status |
 |---|---|---|
@@ -30,24 +30,33 @@ Honest status labels:
 | `sxrt/reporting/report_generator.py` | `report` | Unit Tested |
 | `sxrt/reporting/html_report.py` | `report-html` | Unit Tested |
 | `sxrt/reporting/bounty_readiness.py` | `bounty-check` | Unit Tested |
-| `sxrt/cli.py` + `sxrt/__main__.py` | `sxrt` (`26` subcommands) | Unit Tested |
+| `sxrt/cli.py` + `sxrt/__main__.py` | `sxrt` (`31` subcommands) | Unit Tested |
 
 ## Batch 3 — Multi-Platform Programs, ScopeGuard & Loopback Lab Baseline (`5` Functional Modules)
 
+| Module Path | CLI Subcommand | Status |
+|---|---|---|
+| `sxrt/programs/program_config.py` | `program-validate`, `program-import` | Unit Tested |
+| `sxrt/engine/http_models.py` | *(shared)* | Integration Tested (Local Mock) |
+| `sxrt/engine/scope_guard.py` | `scope-eval` | Unit Tested |
+| `sxrt/engine/local_lab_client.py` | *(internal — loopback only)* | Integration Tested (Local Mock) |
+| `sxrt/checks/baseline_config_checks.py` | `lab-check` | Integration Tested (Local Mock) |
+
+## Batch 4 — Platform Importers, GraphQL/CSP/CORS Audit, Correlation & Local KB (`5` Functional Modules)
+
 | Module Path | CLI Subcommand | Status | Notes |
 |---|---|---|---|
-| `sxrt/programs/program_config.py` | `program-validate`, `program-import` | Unit Tested | 9 platforms, separate public vs self-hosted mode, H1 CSV & Bugcrowd JSON export parsers |
-| `sxrt/engine/http_models.py` | *(shared)* | Integration Tested (Local Mock) | Redacts `Authorization`/`Cookie`/`Set-Cookie`/`X-API-Key` headers |
-| `sxrt/engine/scope_guard.py` | `scope-eval` | Unit Tested | Exclusions-first, wildcards, ports/schemes, redirect check, DNS/IP metadata block, rate/budget/stop, JSONL audit |
-| `sxrt/engine/local_lab_client.py` | *(internal)* | Integration Tested (Local Mock) | Loopback-only (`127.0.0.1`/`::1`/`localhost`), concurrency 1, strict timeout, zero auto-redirect |
-| `sxrt/checks/baseline_config_checks.py` | `lab-check` | Integration Tested (Local Mock) | Safe `GET`/`HEAD`/`OPTIONS` headers, cookie flags, CORS, `Cache-Control`, redirect scope, OpenAPI doc exposure |
+| `sxrt/programs/extra_scope_importers.py` | `program-import` (`intigriti-json`, `yeswehack-json`, `generic-csv`) | Unit Tested | Zero scraping; offline export normalization |
+| `sxrt/analysis/graphql_security_audit.py` | `audit-graphql` | Unit Tested | SDL cycle DFS, unpaginated list queries, mutations, sensitive fields, runtime limit config flags |
+| `sxrt/analysis/csp_cors_evaluator.py` | `audit-csp-cors` | Unit Tested | CSP directive parser + CORS origin/regex/credentials/`Vary` static evaluator |
+| `sxrt/analysis/finding_correlator.py` | `correlate` | Unit Tested | Cross-tool asset/CWE clustering, `P1`–`P4` priority, confidence score 0–100, preserves original status |
+| `sxrt/reporting/remediation_kb.py` | `kb-lookup`, `draft-report` | Unit Tested | Offline CWE/OWASP remediation KB & redacted bug bounty Markdown draft skeleton (zero remote AI calls) |
 
-**Totals:** `26` implemented Python modules (`25` functional + CLI), `6` pytest test files (`0` external live targets tested), `8` platform/lab example configs.
+**Totals:** `31` implemented Python modules (`30` functional + CLI), `7` pytest test files (`0` external live targets tested), `8` platform/lab example configs.
 
 ## Not Implemented (Excluded / Unsupported)
 
-- Live HTTP probing or active scanning against external bug bounty or third-party hosts.
-- Reflected input / canary / XSS probing, open-redirect parameter probing, active cross-account IDOR/BOLA probing.
-- SQLi, OS command injection, SSRF, XXE, SSTI, HTTP request smuggling, web cache poisoning, race-condition attacks, or credential/login brute-forcing.
-- External offensive scanner wrappers (`sqlmap`, `ffuf`, active `nuclei`/`httpx`/`katana` runners).
-- Remote AI/LLM attack-planning integrations.
+- Live active HTTP probing or scanning against external bug bounty or third-party hosts.
+- Active payload generation / injection testing (SQLi, blind SQLi, XSS, SSTI, OS command/LDAP/XPath/CRLF injection, SSRF, XXE, LFI, path traversal, file upload attacks, host-header attacks, request smuggling, web cache poisoning, race-condition attacks, active password-reset/JWT/OAuth/IDOR/BOLA/BFLA probing).
+- External offensive tool execution wrappers (`sqlmap`, `ffuf`, active `nuclei`/`httpx`/`katana`, active Playwright exploitation runners).
+- Remote LLM/AI attack-planning integrations.

@@ -1,7 +1,8 @@
 """Unified CLI entry point for SENTINEL-X (`sxrt`).
 
-All commands operate strictly offline on local exports, schemas, templates, configs,
-and source code — zero live probing, exploitation, or network requests.
+All analysis/import/reporting commands operate strictly offline on local exports, schemas,
+templates, configs, and source files. `lab-check` is strictly loopback-only (`127.0.0.1` /
+`::1` / `localhost`). Zero external live probing, payload injection, or exploitation.
 """
 
 from __future__ import annotations
@@ -15,8 +16,11 @@ from typing import Any
 from sxrt import __version__
 from sxrt.analysis.api_schema_analyzer import analyze_schema_file
 from sxrt.analysis.auth_jwt_config_reviewer import review_auth_file
+from sxrt.analysis.csp_cors_evaluator import evaluate_csp_cors_file
 from sxrt.analysis.dedup_cwe_cvss import cvss31_base, deduplicate_reports
 from sxrt.analysis.endpoint_js_inventory import build_inventory
+from sxrt.analysis.finding_correlator import correlate_reports
+from sxrt.analysis.graphql_security_audit import audit_graphql_path
 from sxrt.analysis.har_authz_matrix import analyze_har_matrix
 from sxrt.analysis.headers_cookies_tls_baseline import assess_baseline_file
 from sxrt.analysis.js_sourcemap_secrets import audit_js_path
@@ -41,6 +45,11 @@ from sxrt.models import (
     atomic_write_text,
     configure_logging,
 )
+from sxrt.programs.extra_scope_importers import (
+    import_generic_csv,
+    import_intigriti_json,
+    import_yeswehack_json,
+)
 from sxrt.programs.program_config import (
     import_bugcrowd_json,
     import_hackerone_csv,
@@ -49,6 +58,7 @@ from sxrt.programs.program_config import (
 )
 from sxrt.reporting.bounty_readiness import validate_submission
 from sxrt.reporting.html_report import render_html_report
+from sxrt.reporting.remediation_kb import lookup_cwe, render_bounty_draft_skeleton
 from sxrt.reporting.report_generator import build_evidence_manifest, render_markdown_report
 from sxrt.validators.nuclei_template_auditor import audit_templates_path
 
@@ -221,11 +231,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("input", type=Path)
     _add_common_io(p)
 
-    p = sub.add_parser("program-import", help="Normalize documented HackerOne CSV or Bugcrowd JSON scope export offline")
+    p = sub.add_parser("program-import", help="Normalize documented HackerOne/Bugcrowd/Intigriti/YesWeHack/generic scope export offline")
     p.add_argument("input", type=Path)
-    p.add_argument("--source-format", choices=["hackerone-csv", "bugcrowd-json"], required=True)
+    p.add_argument(
+        "--source-format",
+        choices=["hackerone-csv", "bugcrowd-json", "intigriti-json", "yeswehack-json", "generic-csv"],
+        required=True,
+    )
     p.add_argument("--name", required=True, help="Program display name")
     p.add_argument("--url", default="", help="Optional program policy URL")
+    p.add_argument("--platform", default="self_hosted", help="Platform override for generic-csv")
     p.add_argument("--output", help="Optional normalized program JSON output path")
     p.add_argument("--log-level", default="WARNING")
 
@@ -245,6 +260,27 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-options", action="store_true", help="Skip OPTIONS Allow header check")
     p.add_argument("--insecure-local-tls", action="store_true", help="Allow self-signed TLS on local loopback lab only")
     _add_common_io(p)
+
+    p = sub.add_parser("audit-graphql", help="Offline GraphQL SDL cycle/pagination & server-config security audit")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("audit-csp-cors", help="Offline CSP directive & CORS policy/regex security evaluator")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("correlate", help="Correlate multiple sxrt JSON reports by asset/CWE with P1-P4 priority & confidence")
+    p.add_argument("inputs", nargs="+", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("kb-lookup", help="Look up offline remediation, OWASP ref & false-positive checklist by CWE ID")
+    p.add_argument("cwe", help="CWE identifier, e.g. CWE-639 or 639")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("draft-report", help="Render offline redacted Bug Bounty draft Markdown skeleton from sxrt JSON")
+    p.add_argument("input", type=Path)
+    p.add_argument("--output", help="Optional Markdown output path")
+    p.add_argument("--log-level", default="WARNING")
 
     return parser
 
@@ -290,15 +326,33 @@ def main(argv: list[str] | None = None) -> int:
             _emit(rendered, args.output)
             return EXIT_OK
 
+        if cmd == "kb-lookup":
+            entry = lookup_cwe(args.cwe)
+            _emit(json.dumps(entry, indent=2) + "\n", None)
+            return EXIT_OK if entry.get("found") else EXIT_FINDINGS
+
+        if cmd == "draft-report":
+            if not args.input.exists():
+                logger.error("Input not found: %s", args.input)
+                return EXIT_INPUT_ERROR
+            _emit(render_bounty_draft_skeleton(_load_report(args.input)), args.output)
+            return EXIT_OK
+
         if cmd == "program-import":
             if not args.input.exists():
                 logger.error("Export file not found: %s", args.input)
                 return EXIT_INPUT_ERROR
-            cfg = (
-                import_hackerone_csv(args.input, args.name, args.url)
-                if args.source_format == "hackerone-csv"
-                else import_bugcrowd_json(args.input, args.name, args.url)
-            )
+            fmt = args.source_format
+            if fmt == "hackerone-csv":
+                cfg = import_hackerone_csv(args.input, args.name, args.url)
+            elif fmt == "bugcrowd-json":
+                cfg = import_bugcrowd_json(args.input, args.name, args.url)
+            elif fmt == "intigriti-json":
+                cfg = import_intigriti_json(args.input, args.name, args.url)
+            elif fmt == "yeswehack-json":
+                cfg = import_yeswehack_json(args.input, args.name, args.url)
+            else:
+                cfg = import_generic_csv(args.input, args.name, platform=args.platform, program_url=args.url)
             _emit(json.dumps(cfg.to_dict(), indent=2) + "\n", args.output)
             return EXIT_OK
 
@@ -331,6 +385,12 @@ def main(argv: list[str] | None = None) -> int:
                 logger.error("Missing input file(s): %s", missing)
                 return EXIT_INPUT_ERROR
             report = deduplicate_reports(args.inputs, args.min_severity)
+        elif cmd == "correlate":
+            missing = [str(p) for p in args.inputs if not p.exists()]
+            if missing:
+                logger.error("Missing input file(s): %s", missing)
+                return EXIT_INPUT_ERROR
+            report = correlate_reports(args.inputs)
         elif cmd == "diff-responses":
             if not args.baseline.exists() or not args.variant.exists():
                 logger.error("Baseline or variant snapshot not found.")
@@ -392,6 +452,8 @@ def main(argv: list[str] | None = None) -> int:
                 "audit-source": lambda p: review_source_path(p),
                 "audit-js": lambda p: audit_js_path(p),
                 "program-validate": lambda p: validate_program_config(load_program_config(p), str(p)),
+                "audit-graphql": lambda p: audit_graphql_path(p),
+                "audit-csp-cors": lambda p: evaluate_csp_cors_file(p),
             }
             report = dispatch[cmd](args.input)
 
