@@ -38,3 +38,18 @@ All upstream repository statistics and licenses below were queried directly via 
 | API & auth config review | Individual auditors | Unified OpenAPI/Swagger/Postman/GraphQL & JWT/JWKS/OIDC modules |
 | Evidence integrity & reporting | Per-script JSON/text output | Cross-tool dedup, CVSS v3.1, SHA-256 manifest, redacted Markdown + leak gate |
 | Response comparison | Per-script checks | Dedicated offline snapshot differential analyzer (`diff-responses`) |
+| Platform scope exports & triage | Minimal | H1 CSV, Bugcrowd/Intigriti/YesWeHack JSON, generic CSV, `correlate`, `bounty-check`, `kb-lookup`, `draft-report` |
+
+## Technical Gap Analysis (`sentinel-x-redteam-toolkit` v0.4.0 vs. Requested Platform)
+
+| Requested Capability Area | Current Status | Notes / Limitation |
+|---|---|---|
+| Multi-platform scope configs & export importers | **Unit Tested** | HackerOne CSV, Bugcrowd JSON, Intigriti JSON, YesWeHack JSON, generic CSV, plus Synack/OBB/self-hosted/local-lab JSON/YAML templates |
+| `ScopeGuard` enforcement (wildcards, exclusions, DNS/IP, redirects, rate, budget, stop) | **Unit Tested** | Deterministic enforcement with JSONL audit log; link-local metadata (`169.254.0.0/16`) and private IPs blocked in public mode |
+| Loopback-only baseline lab checks (`GET`/`HEAD`/`OPTIONS`) | **Integration Tested (Local Mock)** | Verified against ephemeral `127.0.0.1` `http.server`; NOT yet `Lab Verified` against external OWASP Juice Shop / DVWA / WebGoat / crAPI containers |
+| Offline Burp XML/JSON, ZAP JSON, SARIF v2.1.0 & Nuclei YAML linting | **Unit Tested** | Read-only safe parsing (`defusedxml`, `yaml.safe_load`); zero external tool execution |
+| Offline OpenAPI/Swagger/Postman/GraphQL, JWT/JWKS/OIDC, CSP/CORS, HAR & JS/sourcemap audits | **Unit Tested** | Static analysis only; secrets/cookies/query values stripped/redacted |
+| Cross-tool correlation, CVSS v3.1, local remediation KB, Markdown/HTML/draft reports | **Unit Tested** | Provider-independent local KB (`kb-lookup`); zero remote LLM calls or credential uploads |
+| Active web/API vulnerability probing (SQLi, XSS, SSTI, CMDi, LDAP/XPath/CRLF, SSRF, XXE, LFI, upload, smuggling, cache poisoning, race conditions, active IDOR/BOLA/BFLA) | **Not Implemented** | Intentionally excluded from this repository |
+| Active recon / fuzzing / offensive scanner wrappers (`sqlmap`, `ffuf`, active `nuclei`/`httpx`/`katana`) | **Not Implemented** | Intentionally excluded; only offline export parsers and YAML template linting are included |
+| Remote AI/LLM attack-planning integrations | **Not Implemented** | Replaced by offline deterministic remediation KB & draft skeleton (`kb-lookup`, `draft-report`) |
