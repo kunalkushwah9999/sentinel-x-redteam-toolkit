@@ -67,6 +67,7 @@ from sxrt.reporting.html_report import render_html_report
 from sxrt.reporting.remediation_kb import lookup_cwe, render_bounty_draft_skeleton
 from sxrt.reporting.report_generator import build_evidence_manifest, render_markdown_report
 from sxrt.runtime.engagement_store import init_engagement, list_engagements
+from sxrt.runtime.offline_mcp_server import serve_stdio
 from sxrt.runtime.offline_runner import create_plan, execute_plan, get_run_status
 from sxrt.validation.finding_validator import validate_report_findings
 from sxrt.validators.nuclei_template_auditor import audit_templates_path
@@ -359,6 +360,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--run-id", required=True)
     p.add_argument("--log-level", default="WARNING")
 
+    p = sub.add_parser("mcp-serve", help="Run stdlib JSON-RPC 2.0 stdio MCP server for OFFLINE sxrt tools only")
+    p.add_argument("--workspace", type=Path, required=True)
+    p.add_argument("--log-level", default="WARNING")
+
     return parser
 
 
@@ -457,6 +462,9 @@ def main(argv: list[str] | None = None) -> int:
         if cmd == "run-status":
             _emit(json.dumps(get_run_status(args.workspace, args.engagement_id, args.run_id), indent=2) + "\n", None)
             return EXIT_OK
+
+        if cmd == "mcp-serve":
+            return serve_stdio(args.workspace)
 
         if cmd == "executive-report":
             if not args.input.exists():

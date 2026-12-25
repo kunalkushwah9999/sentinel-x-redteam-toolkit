@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 (Batch 7 — Stdlib Offline MCP Server & Honest Feature Matrix)
+
+- Added `sxrt/runtime/offline_mcp_server.py` (`mcp-serve`): dependency-free JSON-RPC 2.0 stdio MCP server (`protocolVersion: "2024-11-05"`) exposing 8 offline-only tools (`sxrt_registry`, `sxrt_kb_lookup`, `sxrt_engagement_init`, `sxrt_engagement_list`, `sxrt_plan_create`, `sxrt_run_plan`, `sxrt_run_status`, `sxrt_run_offline_tool`) strictly confined to `--workspace` and `OFFLINE_DISPATCH`.
+- Added `docs/FEATURE_MATRIX.md` mapping every backlog capability truthfully.
+- Updated `docs/OFFLINE_AGENT_BRIDGE.md` with runnable `mcp-serve` config example.
+- Added `tests/test_batch7_offline_mcp.py`.
+
 ## 0.6.0 (Batch 6 — Isolated Engagement Store & Approval-Gated Offline Execution Runtime)
 
 - Added `sxrt/runtime/engagement_store.py` (`engagement-init`, `engagement-list`): strict engagement ID validation (traversal protection), isolated per-engagement workspace state, and raw secret/JWT/AWS/private-key rejection before persistence.
