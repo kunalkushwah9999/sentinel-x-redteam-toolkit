@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 (Batch 8 — 8-Repo Source Audit, RapiDAST Config Auditor, Formula-Safe CSV & Gemini Triage Adapter)
+
+- Added `docs/EIGHT_REPO_AUDIT.md`: live GitHub REST API source, dependency, test-coverage, and SPDX license audit across all 8 requested repositories (zero third-party code copied).
+- Added `sxrt/validators/rapidast_config_auditor.py` (`audit-rapidast`): original offline YAML config hygiene auditor informed by the Apache-2.0 RapiDAST v6 config schema (redacts hardcoded auth params).
+- Added `sxrt/reporting/csv_report.py` (`report-csv`): formula-injection-safe, secret-redacted CSV report exporter with leak gate.
+- Added `sxrt/ai/gemini_triage_adapter.py` (`ai-triage`): read-only finding triage adapter defaulting strictly to offline deterministic mode (`remote_ai_calls: 0`), with optional explicit `--send-to-gemini` opt-in reading `GEMINI_API_KEY` from env vars and enforcing an outbound secret-leak gate.
+- Added `tests/test_batch8_audit_csv_gemini.py`.
+
 ## 0.7.0 (Batch 7 — Stdlib Offline MCP Server & Honest Feature Matrix)
 
 - Added `sxrt/runtime/offline_mcp_server.py` (`mcp-serve`): dependency-free JSON-RPC 2.0 stdio MCP server (`protocolVersion: "2024-11-05"`) exposing 8 offline-only tools (`sxrt_registry`, `sxrt_kb_lookup`, `sxrt_engagement_init`, `sxrt_engagement_list`, `sxrt_plan_create`, `sxrt_run_plan`, `sxrt_run_status`, `sxrt_run_offline_tool`) strictly confined to `--workspace` and `OFFLINE_DISPATCH`.
