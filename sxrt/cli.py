@@ -17,8 +17,12 @@ from sxrt.analysis.api_schema_analyzer import analyze_schema_file
 from sxrt.analysis.auth_jwt_config_reviewer import review_auth_file
 from sxrt.analysis.dedup_cwe_cvss import cvss31_base, deduplicate_reports
 from sxrt.analysis.endpoint_js_inventory import build_inventory
+from sxrt.analysis.har_authz_matrix import analyze_har_matrix
 from sxrt.analysis.headers_cookies_tls_baseline import assess_baseline_file
+from sxrt.analysis.js_sourcemap_secrets import audit_js_path
+from sxrt.analysis.openapi_diff import diff_openapi_specs
 from sxrt.analysis.response_diff import diff_responses
+from sxrt.analysis.scope_matcher import check_scope_targets
 from sxrt.analysis.scope_project_tracker import summarize_project, validate_scope_policy
 from sxrt.analysis.source_deps_reviewer import review_source_path
 from sxrt.importers.burp_importer import import_burp_file
@@ -34,6 +38,8 @@ from sxrt.models import (
     atomic_write_text,
     configure_logging,
 )
+from sxrt.reporting.bounty_readiness import validate_submission
+from sxrt.reporting.html_report import render_html_report
 from sxrt.reporting.report_generator import build_evidence_manifest, render_markdown_report
 from sxrt.validators.nuclei_template_auditor import audit_templates_path
 
@@ -172,6 +178,36 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--output", help="Optional Markdown output file")
     p.add_argument("--log-level", default="WARNING")
 
+    p = sub.add_parser("report-html", help="Render self-contained XSS-escaped HTML report (CSP-locked, zero JS)")
+    p.add_argument("input", type=Path)
+    p.add_argument("--evidence", nargs="*", type=Path, default=[], help="Artifact files to hash into manifest")
+    p.add_argument("--output", help="Optional HTML output file")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("diff-openapi", help="Diff baseline vs. updated OpenAPI/Swagger specs for drift & auth regressions")
+    p.add_argument("old_spec", type=Path)
+    p.add_argument("new_spec", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("audit-har-matrix", help="Analyze 1-2 exported HAR files for sensitive keys, cache headers & role deltas")
+    p.add_argument("primary_har", type=Path)
+    p.add_argument("--compare", type=Path, default=None, help="Optional secondary test-account HAR export")
+    _add_common_io(p)
+
+    p = sub.add_parser("audit-js", help="Inspect local JS bundles & .map sourcemaps for leaks, DOM sinks & secret fingerprints")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("check-scope", help="Classify a local URL/host list against scope policy JSON offline")
+    p.add_argument("policy", type=Path)
+    p.add_argument("targets", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("bounty-check", help="Validate HackerOne/Bugcrowd draft JSON for quality, CVSS, leaks & duplicate risk")
+    p.add_argument("draft", type=Path)
+    p.add_argument("--existing", type=Path, default=None, help="Optional existing sxrt JSON report for duplicate check")
+    _add_common_io(p)
+
     return parser
 
 
@@ -202,17 +238,18 @@ def main(argv: list[str] | None = None) -> int:
             _emit(json.dumps(sarif, indent=2) + "\n", args.output)
             return EXIT_OK
 
-        if cmd == "report":
+        if cmd in {"report", "report-html"}:
             if not args.input.exists():
                 logger.error("Input not found: %s", args.input)
                 return EXIT_INPUT_ERROR
             ev_paths = [p for p in args.evidence if p.exists()]
             manifest = build_evidence_manifest(ev_paths) if ev_paths else None
-            md, leaks = render_markdown_report(_load_report(args.input), manifest)
+            renderer = render_html_report if cmd == "report-html" else render_markdown_report
+            rendered, leaks = renderer(_load_report(args.input), manifest)
             if leaks:
                 logger.error("Secret-leak gate triggered on rendered report: %s", leaks)
                 return EXIT_RUNTIME_ERROR
-            _emit(md, args.output)
+            _emit(rendered, args.output)
             return EXIT_OK
 
         report: SecurityReport
@@ -227,6 +264,29 @@ def main(argv: list[str] | None = None) -> int:
                 logger.error("Baseline or variant snapshot not found.")
                 return EXIT_INPUT_ERROR
             report = diff_responses(args.baseline, args.variant)
+        elif cmd == "diff-openapi":
+            if not args.old_spec.exists() or not args.new_spec.exists():
+                logger.error("OpenAPI spec file not found.")
+                return EXIT_INPUT_ERROR
+            report = diff_openapi_specs(args.old_spec, args.new_spec)
+        elif cmd == "audit-har-matrix":
+            if not args.primary_har.exists():
+                logger.error("Primary HAR file not found.")
+                return EXIT_INPUT_ERROR
+            if args.compare and not args.compare.exists():
+                logger.error("Comparison HAR file not found.")
+                return EXIT_INPUT_ERROR
+            report = analyze_har_matrix(args.primary_har, args.compare)
+        elif cmd == "check-scope":
+            if not args.policy.exists() or not args.targets.exists():
+                logger.error("Scope policy or target list not found.")
+                return EXIT_INPUT_ERROR
+            report = check_scope_targets(args.policy, args.targets)
+        elif cmd == "bounty-check":
+            if not args.draft.exists():
+                logger.error("Submission draft not found.")
+                return EXIT_INPUT_ERROR
+            report = validate_submission(args.draft, args.existing)
         else:
             if not args.input.exists():
                 logger.error("Input not found: %s", args.input)
@@ -242,6 +302,7 @@ def main(argv: list[str] | None = None) -> int:
                 "inventory": lambda p: build_inventory(p, args.allow_host),
                 "audit-auth": lambda p: review_auth_file(p),
                 "audit-source": lambda p: review_source_path(p),
+                "audit-js": lambda p: audit_js_path(p),
             }
             report = dispatch[cmd](args.input)
 
