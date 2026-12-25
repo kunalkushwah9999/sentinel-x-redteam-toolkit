@@ -1,0 +1,17 @@
+{
+  "program_name": "Example Bugcrowd Engagement",
+  "platform": "bugcrowd",
+  "mode": "bug-bounty-program",
+  "program_url": "https://bugcrowd.com/example-engagement-placeholder",
+  "approved_domains": ["portal.example.test"],
+  "excluded_domains": ["marketing.example.test"],
+  "excluded_paths": ["/unsubscribe"],
+  "allowed_schemes": ["https"],
+  "allowed_ports": [443],
+  "allowed_methods": ["GET", "HEAD", "OPTIONS"],
+  "rate_limit_rps": 1.0,
+  "max_requests": 50,
+  "timeout_seconds": 5.0,
+  "allow_private_lab_ips": false,
+  "last_verified_at": "2026-12-25T00:00:00Z"
+}

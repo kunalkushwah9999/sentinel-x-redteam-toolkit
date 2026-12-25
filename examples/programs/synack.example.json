@@ -1,0 +1,16 @@
+{
+  "program_name": "Example Synack Target (Terms-Gated)",
+  "platform": "synack",
+  "mode": "bug-bounty-program",
+  "authorization_ref": "REPLACE-WITH-SYNACK-LAUNCH-POINT-TERMS",
+  "approved_domains": ["target.example.test"],
+  "excluded_paths": ["/logout"],
+  "allowed_schemes": ["https"],
+  "allowed_ports": [443],
+  "allowed_methods": ["GET", "HEAD", "OPTIONS"],
+  "rate_limit_rps": 1.0,
+  "max_requests": 25,
+  "timeout_seconds": 5.0,
+  "notes": "Verify current Synack rules of engagement before any manual work.",
+  "last_verified_at": "2026-12-25T00:00:00Z"
+}

@@ -1,0 +1,15 @@
+{
+  "program_name": "Example Open Bug Bounty Listing",
+  "platform": "openbugbounty",
+  "mode": "bug-bounty-program",
+  "program_url": "https://www.openbugbounty.org/example-placeholder/",
+  "approved_domains": ["site.example.test"],
+  "allowed_schemes": ["https"],
+  "allowed_ports": [443],
+  "allowed_methods": ["GET", "HEAD", "OPTIONS"],
+  "rate_limit_rps": 0.5,
+  "max_requests": 20,
+  "timeout_seconds": 5.0,
+  "testing_restrictions": ["Manual passive/non-intrusive review only per OBB terms"],
+  "last_verified_at": "2026-12-25T00:00:00Z"
+}

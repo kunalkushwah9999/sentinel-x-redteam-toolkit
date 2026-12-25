@@ -1,67 +1,46 @@
 # SENTINEL-X (`sentinel-x-redteam-toolkit`)
 
-Modular **defensive, offline Web & API security engineering toolkit** (`sxrt` v0.2.0) for bug bounty triage, false-positive reduction, scope hygiene, API drift analysis, report normalization, and evidence integrity.
+Modular **Web & API security engineering toolkit** (`sxrt` v0.3.0) with offline bug bounty triage, multi-platform program scope governance, strict `ScopeGuard` middleware, and **loopback-only** self-hosted lab baseline checks.
 
-> **Important Scope & Honesty Statement**
-> Despite the repository slug `sentinel-x-redteam-toolkit` (kept separate from [`kunalkushwah9999/sentinel-x-toolkit`](https://github.com/kunalkushwah9999/sentinel-x-toolkit)), **all implemented modules run strictly offline on local exports, schemas, HAR captures, JS bundles, templates, configs, and source files.**
+> **Important Mode & Honesty Statement**
+> Despite the repository slug `sentinel-x-redteam-toolkit` (kept separate from [`kunalkushwah9999/sentinel-x-toolkit`](https://github.com/kunalkushwah9999/sentinel-x-toolkit)), `sxrt` strictly separates modes:
+> - **Offline analysis mode (Batches 1–2):** Runs exclusively on local exports, schemas, HAR captures, JS bundles, templates, configs, and source files (zero network requests).
+> - **Scope-governance mode (Batch 3):** Platform-independent configs (`hackerone`, `bugcrowd`, `intigriti`, `yeswehack`, `synack`, `openbugbounty`, `self_hosted`, `own_app`, `local_lab`) and deterministic `ScopeGuard` enforcement (exclusions-first, DNS/IP/metadata blocks, redirect checks, rate/budget/stop limits).
+> - **Self-hosted local lab mode (Batch 3):** `LocalLabHttpClient` and `lab-check` are **hard-locked to loopback hosts (`127.0.0.1`, `::1`, `localhost`) only** and execute safe, zero-payload `GET`/`HEAD`/`OPTIONS` baseline configuration checks (headers, cookie flags, CORS headers, `Cache-Control`, redirect scope hygiene without following, and API doc exposure).
 >
-> This repository intentionally does **not** include active exploitation engines, offensive payload generators, live target probing, injection/smuggling/cache-poisoning senders, or automated race-condition attacks.
+> **Explicitly NOT implemented:** external live target probing, attack payload generation, reflected-marker/XSS probing, open-redirect parameter probing, active cross-account IDOR/BOLA probing, SQLi, command injection, SSRF, XXE, SSTI, HTTP request smuggling, cache poisoning, race-condition attacks, or offensive tool wrappers.
 
 ## Security Notice
 
 - Never commit client permission documents, NDAs, internal domains, private scopes, tokens, cookies, or raw HTTP captures to a **public** repository.
-- Automated scanner imports (`import-zap`, `import-burp`) always keep imported alerts at status `potential` pending manual review.
-- A scope JSON file never establishes authorization by itself.
+- Automated/baseline findings are never auto-promoted to `verified`; use `needs_manual_verification` / `lab_verified` / `potential` pending human review.
+- A local program config file never establishes authorization by itself.
 
-## Implemented Capabilities (Batches 1–2 — 22 CLI Subcommands)
+## Implemented CLI Commands (`26` Subcommands)
 
-| Subcommand | Module | Purpose |
-|---|---|---|
-| `import-zap` | `sxrt.importers.zap_importer` | Offline OWASP ZAP Traditional JSON importer (hashes evidence, omits raw attacks/queries) |
-| `import-burp` | `sxrt.importers.burp_importer` | Safe `defusedxml` Burp XML (`<issues>`/`<items>`) & JSON importer (omits raw HTTP) |
-| `sarif-export` / `sarif-validate` | `sxrt.importers.sarif_converter` | OASIS SARIF v2.1.0 exporter & structural validator |
-| `lint-nuclei` | `sxrt.validators.nuclei_template_auditor` | Offline YAML validator & metadata analyzer for Nuclei templates (never executes) |
-| `dedup` / `cvss` | `sxrt.analysis.dedup_cwe_cvss` | Cross-tool finding deduplication, CWE family mapping & FIRST CVSS v3.1 base calculator |
-| `validate-scope` / `project-status` | `sxrt.analysis.scope_project_tracker` | Scope governance policy validator & finding-lifecycle tracker |
-| `check-scope` | `sxrt.analysis.scope_matcher` | Offline bug bounty scope-list eligibility classifier (`in_scope`/`excluded`/`out_of_scope`) |
-| `audit-headers` | `sxrt.analysis.headers_cookies_tls_baseline` | Offline JSON/HAR headers, `Set-Cookie` flag & TLS metadata baseline assessor |
-| `audit-api` | `sxrt.analysis.api_schema_analyzer` | OpenAPI 3.x / Swagger 2.0 / Postman v2.1 / GraphQL SDL offline analyzer |
-| `diff-openapi` | `sxrt.analysis.openapi_diff` | Multi-version OpenAPI/Swagger drift & auth-regression detector |
-| `audit-har-matrix` | `sxrt.analysis.har_authz_matrix` | Offline 1–2 HAR export analyzer for sensitive JSON keys, cache headers & role deltas |
-| `inventory` | `sxrt.analysis.endpoint_js_inventory` | Offline URL/HAR/JS/HTML/OpenAPI endpoint & parameter inventory (values stripped) |
-| `audit-js` | `sxrt.analysis.js_sourcemap_secrets` | Offline JS bundle & `.map` sourcemap leak, DOM sink & secret fingerprint scanner |
-| `audit-auth` | `sxrt.analysis.auth_jwt_config_reviewer` | Offline JWT/JWKS/OAuth/OIDC config & redacted token-fixture reviewer |
-| `audit-source` | `sxrt.analysis.source_deps_reviewer` | Python AST static checks, redacted secret fingerprinting & dependency pinning review |
-| `diff-responses` | `sxrt.analysis.response_diff` | Offline baseline-vs-variant JSON/text response structural diff (zero network) |
-| `report` | `sxrt.reporting.report_generator` | SHA-256 evidence manifest & redacted Markdown report builder with secret-leak gate |
-| `report-html` | `sxrt.reporting.html_report` | Self-contained, XSS-escaped, CSP-locked HTML report renderer (zero inline JS) |
-| `bounty-check` | `sxrt.reporting.bounty_readiness` | HackerOne/Bugcrowd draft validator (CVSS, leak check, N/A traps & duplicate risk) |
+### Offline Import, Triage & Reporting (Batches 1–2)
+- `import-zap`, `import-burp`, `sarif-export`, `sarif-validate`, `lint-nuclei`
+- `dedup`, `cvss`, `validate-scope`, `project-status`, `check-scope`
+- `audit-headers`, `audit-api`, `diff-openapi`, `audit-har-matrix`, `inventory`, `audit-js`, `audit-auth`, `audit-source`, `diff-responses`
+- `report`, `report-html`, `bounty-check`
 
-## Installation
+### Multi-Platform Programs, ScopeGuard & Loopback Lab Checks (Batch 3)
+- `program-validate <config.json|yaml>` — Validates mode separation (`bug-bounty-program` vs `self-hosted-lab`), expiry, `last_verified_at` staleness (`>30d`), wildcard exclusions, safe methods, and rate/budget limits.
+- `program-import <export> --source-format hackerone-csv|bugcrowd-json --name "..."` — Normalizes documented scope exports offline (zero scraping).
+- `scope-eval <program> <url...> [--skip-dns] [--audit-log audit.jsonl]` — Dry-run `ScopeGuard` evaluation with auditable JSONL decisions (zero HTTP requests).
+- `lab-check <program> <http://127.0.0.1:PORT> [--path /account]` — Loopback-only safe `GET`/`HEAD`/`OPTIONS` baseline configuration checks against local mock servers or locally hosted OWASP labs.
+
+## Examples
+
+Platform & lab templates live in `examples/programs/` (all placeholders use RFC 2606 `.test`/`.invalid` or `127.0.0.1`):
+- `hackerone.example.json`, `bugcrowd.example.json`, `intigriti.example.json`, `yeswehack.example.json`, `synack.example.json`, `openbugbounty.example.json`
+- `self_hosted_lab.example.yaml`, `owasp_juiceshop_local.example.json`
 
 ```bash
 python3 -m pip install -e ".[dev]"
-```
-
-## Quick Usage Examples
-
-```bash
-# Batch 1: Import, deduplicate, export SARIF & Markdown
-python3 -m sxrt import-zap zap-report.json --output zap.sxrt.json
-python3 -m sxrt import-burp burp-issues.xml --output burp.sxrt.json
-python3 -m sxrt lint-nuclei ./templates/ --output nuclei.sxrt.json
-python3 -m sxrt dedup zap.sxrt.json burp.sxrt.json nuclei.sxrt.json --output merged.json
-python3 -m sxrt sarif-export merged.json --output results.sarif
-python3 -m sxrt sarif-validate results.sarif
-python3 -m sxrt report merged.json --evidence zap-report.json burp-issues.xml --output report.md
-
-# Batch 2: Bug bounty triage hygiene & HTML reporting (all offline)
-python3 -m sxrt check-scope scope.json candidate-urls.txt --format text
-python3 -m sxrt diff-openapi openapi-v1.json openapi-v2.json --format text
-python3 -m sxrt audit-har-matrix role_a.har --compare role_b.har --format text
-python3 -m sxrt audit-js ./frontend-dist/ --format text
-python3 -m sxrt bounty-check draft.json --existing merged.json --format text
-python3 -m sxrt report-html merged.json --evidence zap-report.json --output report.html
+python3 -m sxrt program-validate examples/programs/hackerone.example.json --format text
+python3 -m sxrt scope-eval examples/programs/hackerone.example.json https://app.example.test/api https://app.example.test/logout --skip-dns
+python3 -m sxrt lab-check examples/programs/owasp_juiceshop_local.example.json http://127.0.0.1:3000 --format text
 ```
 
 ## Exit Codes
@@ -69,7 +48,7 @@ python3 -m sxrt report-html merged.json --evidence zap-report.json --output repo
 - `0`: Completed without errors (and no findings triggered `--fail-on-findings`).
 - `1`: Findings present when `--fail-on-findings` is set, or SARIF validation failed.
 - `2`: Invalid input file or schema error.
-- `3`: Reserved for scope-policy violations.
+- `3`: Scope violation / blocked target (`scope-eval` or `lab-check` mode mismatch).
 - `4`: Runtime error or report secret-leak gate triggered.
 
 ## Development & Tests
@@ -79,4 +58,4 @@ python3 -m compileall -q sxrt tests
 python3 -m pytest -v
 ```
 
-See [RESEARCH.md](RESEARCH.md) for verified upstream references and licenses, and [INVENTORY.md](INVENTORY.md) for module status.
+See [RESEARCH.md](RESEARCH.md) for verified upstream references and [INVENTORY.md](INVENTORY.md) for honest implementation/verification status.

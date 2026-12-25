@@ -1,40 +1,53 @@
-# Module Inventory
+# Module Inventory (`v0.3.0`)
 
-Status labels used honestly:
-- **Unit Tested**: Implementation exists and passed local `pytest` unit/integration tests on 2026-12-25 (`23 passed` — see exact PR/CI output).
-- **Lab Verified**: Not yet run against external vulnerable lab exports beyond synthetic fixtures.
-- **Not Implemented**: Intentionally omitted or outside defensive/offline scope.
+Honest status labels:
+- **Unit Tested**: Passed local `pytest` unit tests against synthetic fixtures.
+- **Integration Tested (Local Mock)**: Passed against an ephemeral `127.0.0.1` Python `http.server` fixture.
+- **Lab Verified**: Not yet run against external OWASP Juice Shop / DVWA / WebGoat / crAPI containers in this environment.
+- **Not Implemented**: Intentionally omitted or outside safe offline/loopback scope.
 
-## Implemented & Unit Tested Modules (Batches 1–2)
+## Batches 1–2 — Offline Analysis, Import & Reporting (`21` Modules)
+
+| Module Path | CLI Subcommand | Status |
+|---|---|---|
+| `sxrt/models.py` | *(shared — 6 statuses)* | Unit Tested |
+| `sxrt/importers/zap_importer.py` | `import-zap` | Unit Tested |
+| `sxrt/importers/burp_importer.py` | `import-burp` | Unit Tested |
+| `sxrt/importers/sarif_converter.py` | `sarif-export`, `sarif-validate` | Unit Tested |
+| `sxrt/validators/nuclei_template_auditor.py` | `lint-nuclei` | Unit Tested |
+| `sxrt/analysis/dedup_cwe_cvss.py` | `dedup`, `cvss` | Unit Tested |
+| `sxrt/analysis/scope_project_tracker.py` | `validate-scope`, `project-status` | Unit Tested |
+| `sxrt/analysis/scope_matcher.py` | `check-scope` | Unit Tested |
+| `sxrt/analysis/headers_cookies_tls_baseline.py` | `audit-headers` | Unit Tested |
+| `sxrt/analysis/api_schema_analyzer.py` | `audit-api` | Unit Tested |
+| `sxrt/analysis/openapi_diff.py` | `diff-openapi` | Unit Tested |
+| `sxrt/analysis/har_authz_matrix.py` | `audit-har-matrix` | Unit Tested |
+| `sxrt/analysis/endpoint_js_inventory.py` | `inventory` | Unit Tested |
+| `sxrt/analysis/js_sourcemap_secrets.py` | `audit-js` | Unit Tested |
+| `sxrt/analysis/auth_jwt_config_reviewer.py` | `audit-auth` | Unit Tested |
+| `sxrt/analysis/source_deps_reviewer.py` | `audit-source` | Unit Tested |
+| `sxrt/analysis/response_diff.py` | `diff-responses` | Unit Tested |
+| `sxrt/reporting/report_generator.py` | `report` | Unit Tested |
+| `sxrt/reporting/html_report.py` | `report-html` | Unit Tested |
+| `sxrt/reporting/bounty_readiness.py` | `bounty-check` | Unit Tested |
+| `sxrt/cli.py` + `sxrt/__main__.py` | `sxrt` (`26` subcommands) | Unit Tested |
+
+## Batch 3 — Multi-Platform Programs, ScopeGuard & Loopback Lab Baseline (`5` Functional Modules)
 
 | Module Path | CLI Subcommand | Status | Notes |
 |---|---|---|---|
-| `sxrt/models.py` | *(shared)* | Unit Tested | `Finding`, `SecurityReport`, redaction, HTML stripping, atomic I/O, SHA-256 helper |
-| `sxrt/importers/zap_importer.py` | `import-zap` | Unit Tested | OWASP ZAP Traditional JSON importer (hashes evidence, omits raw attacks/queries) |
-| `sxrt/importers/burp_importer.py` | `import-burp` | Unit Tested | Safe `defusedxml` Burp XML (`<issues>`/`<items>`) & JSON importer (XXE blocked) |
-| `sxrt/importers/sarif_converter.py` | `sarif-export`, `sarif-validate` | Unit Tested | OASIS SARIF v2.1.0 export & structural validator |
-| `sxrt/validators/nuclei_template_auditor.py` | `lint-nuclei` | Unit Tested | Safe YAML metadata/matcher linter (never executes templates) |
-| `sxrt/analysis/dedup_cwe_cvss.py` | `dedup`, `cvss` | Unit Tested | Cross-tool deduplication, CWE family mapping, FIRST CVSS v3.1 base calculator |
-| `sxrt/analysis/scope_project_tracker.py` | `validate-scope`, `project-status` | Unit Tested | Scope governance policy validator & finding lifecycle tracker |
-| `sxrt/analysis/scope_matcher.py` | `check-scope` | Unit Tested | Offline URL/host scope eligibility classifier (`in_scope`/`excluded`/`out_of_scope`) |
-| `sxrt/analysis/headers_cookies_tls_baseline.py` | `audit-headers` | Unit Tested | Offline JSON/HAR header, `Set-Cookie` flag (values discarded) & TLS baseline check |
-| `sxrt/analysis/api_schema_analyzer.py` | `audit-api` | Unit Tested | OpenAPI 3.x / Swagger 2.0 / Postman v2.1 / GraphQL SDL offline analyzer |
-| `sxrt/analysis/openapi_diff.py` | `diff-openapi` | Unit Tested | Multi-version OpenAPI/Swagger drift & auth-regression detector |
-| `sxrt/analysis/har_authz_matrix.py` | `audit-har-matrix` | Unit Tested | Offline 1–2 HAR export sensitive-key, cache-header & role-delta analyzer |
-| `sxrt/analysis/endpoint_js_inventory.py` | `inventory` | Unit Tested | Offline URL/HAR/JS/HTML/OpenAPI inventory (`{int}`/`{uuid}`/`{hex24}`, values stripped) |
-| `sxrt/analysis/js_sourcemap_secrets.py` | `audit-js` | Unit Tested | Offline JS bundle & `.map` sourcemap leak, DOM sink & secret fingerprint scanner |
-| `sxrt/analysis/auth_jwt_config_reviewer.py` | `audit-auth` | Unit Tested | Offline JWT/JWKS/OAuth/OIDC config & redacted token-fixture reviewer |
-| `sxrt/analysis/source_deps_reviewer.py` | `audit-source` | Unit Tested | Python AST checks, redacted secret fingerprinting & dependency pinning hygiene |
-| `sxrt/analysis/response_diff.py` | `diff-responses` | Unit Tested | Offline baseline-vs-variant JSON/text response snapshot differential analyzer |
-| `sxrt/reporting/report_generator.py` | `report` | Unit Tested | SHA-256 evidence manifest & redacted Markdown report builder with leak gate |
-| `sxrt/reporting/html_report.py` | `report-html` | Unit Tested | Self-contained, XSS-escaped, CSP-locked HTML report renderer (zero inline JS) |
-| `sxrt/reporting/bounty_readiness.py` | `bounty-check` | Unit Tested | HackerOne/Bugcrowd draft readiness, CVSS, secret-leak, N/A-risk & duplicate check |
-| `sxrt/cli.py` + `sxrt/__main__.py` | `sxrt` / `python3 -m sxrt` | Unit Tested | Unified `argparse` CLI (`22` subcommands) |
+| `sxrt/programs/program_config.py` | `program-validate`, `program-import` | Unit Tested | 9 platforms, separate public vs self-hosted mode, H1 CSV & Bugcrowd JSON export parsers |
+| `sxrt/engine/http_models.py` | *(shared)* | Integration Tested (Local Mock) | Redacts `Authorization`/`Cookie`/`Set-Cookie`/`X-API-Key` headers |
+| `sxrt/engine/scope_guard.py` | `scope-eval` | Unit Tested | Exclusions-first, wildcards, ports/schemes, redirect check, DNS/IP metadata block, rate/budget/stop, JSONL audit |
+| `sxrt/engine/local_lab_client.py` | *(internal)* | Integration Tested (Local Mock) | Loopback-only (`127.0.0.1`/`::1`/`localhost`), concurrency 1, strict timeout, zero auto-redirect |
+| `sxrt/checks/baseline_config_checks.py` | `lab-check` | Integration Tested (Local Mock) | Safe `GET`/`HEAD`/`OPTIONS` headers, cookie flags, CORS, `Cache-Control`, redirect scope, OpenAPI doc exposure |
 
-**Totals:** `21` implemented Python modules (`20` functional + CLI), `4` pytest test files (`23` unit/integration tests), `0` external lab exports verified yet.
+**Totals:** `26` implemented Python modules (`25` functional + CLI), `6` pytest test files (`0` external live targets tested), `8` platform/lab example configs.
 
-## Not Implemented (Out of Scope / Unsupported)
+## Not Implemented (Excluded / Unsupported)
 
-- Active offensive payload generation or live exploitation modules (SQLi, XSS, SSTI, OS command/LDAP/XPath injection, path traversal/LFI, XXE, SSRF, HTTP request smuggling, web cache poisoning, host-header/CRLF injection, authentication bypass, password-reset attacks, active IDOR/BOLA/BFLA/mass-assignment probing, race-condition flooding).
-- External offensive scanner execution wrappers (`sqlmap`, `ffuf`, active `nuclei`/`httpx`/`katana` runners).
-- Remote AI/LLM attack-planning or payload-suggestion integrations.
+- Live HTTP probing or active scanning against external bug bounty or third-party hosts.
+- Reflected input / canary / XSS probing, open-redirect parameter probing, active cross-account IDOR/BOLA probing.
+- SQLi, OS command injection, SSRF, XXE, SSTI, HTTP request smuggling, web cache poisoning, race-condition attacks, or credential/login brute-forcing.
+- External offensive scanner wrappers (`sqlmap`, `ffuf`, active `nuclei`/`httpx`/`katana` runners).
+- Remote AI/LLM attack-planning integrations.

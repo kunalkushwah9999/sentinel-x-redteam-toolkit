@@ -20,7 +20,14 @@ EXIT_SCOPE_ERROR = 3
 EXIT_RUNTIME_ERROR = 4
 
 VALID_SEVERITIES = ("info", "low", "medium", "high", "critical")
-VALID_STATUSES = ("informational", "potential", "verified", "false_positive")
+VALID_STATUSES = (
+    "informational",
+    "potential",
+    "needs_manual_verification",
+    "lab_verified",
+    "verified",
+    "false_positive",
+)
 
 _REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}\b"), "<REDACTED_JWT>"),
@@ -98,6 +105,12 @@ class Finding:
     source_tool: str = "sxrt"
     evidence: dict[str, Any] = field(default_factory=dict)
     false_positive_notes: str = ""
+    vuln_class: str = ""
+    parameter: str | None = None
+    detection_method: str = ""
+    cvss_vector: str | None = None
+    impact: str = ""
+    reproduction_steps: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.severity = self.severity.lower() if self.severity.lower() in VALID_SEVERITIES else "info"
@@ -106,6 +119,8 @@ class Finding:
         self.description = redact_text(self.description)
         self.remediation = redact_text(self.remediation)
         self.target = redact_text(self.target)
+        self.impact = redact_text(self.impact)
+        self.reproduction_steps = [redact_text(s) for s in self.reproduction_steps]
         if self.cwe:
             self.cwe = self.cwe.upper() if self.cwe.upper().startswith("CWE-") else f"CWE-{self.cwe}"
 
