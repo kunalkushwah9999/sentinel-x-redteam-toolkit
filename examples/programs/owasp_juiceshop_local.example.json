@@ -1,0 +1,17 @@
+{
+  "program_name": "OWASP Juice Shop (Local Loopback Only)",
+  "platform": "local_lab",
+  "mode": "self-hosted-lab",
+  "authorization_ref": "LOCAL-LAB-CONTAINER",
+  "approved_domains": ["127.0.0.1", "localhost"],
+  "excluded_paths": ["/rest/admin/reset"],
+  "allowed_schemes": ["http"],
+  "allowed_ports": [3000],
+  "allowed_methods": ["GET", "HEAD", "OPTIONS"],
+  "rate_limit_rps": 2.0,
+  "max_requests": 30,
+  "timeout_seconds": 5.0,
+  "allow_private_lab_ips": false,
+  "notes": "Example config for locally hosted OWASP Juice Shop, DVWA, WebGoat, or crAPI on loopback ports.",
+  "last_verified_at": "2026-12-25T00:00:00Z"
+}

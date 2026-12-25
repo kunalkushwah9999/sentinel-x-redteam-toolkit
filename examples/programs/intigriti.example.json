@@ -1,0 +1,17 @@
+{
+  "program_name": "Example Intigriti Program",
+  "platform": "intigriti",
+  "mode": "bug-bounty-program",
+  "program_url": "https://app.intigriti.com/programs/example-placeholder",
+  "approved_domains": ["web.example.test"],
+  "wildcard_domains": [],
+  "excluded_domains": [],
+  "excluded_paths": ["/logout"],
+  "allowed_schemes": ["https"],
+  "allowed_ports": [443],
+  "allowed_methods": ["GET", "HEAD", "OPTIONS"],
+  "rate_limit_rps": 1.0,
+  "max_requests": 50,
+  "timeout_seconds": 5.0,
+  "last_verified_at": "2026-12-25T00:00:00Z"
+}

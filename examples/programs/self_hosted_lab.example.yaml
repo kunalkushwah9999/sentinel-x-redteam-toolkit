@@ -1,0 +1,26 @@
+program_name: Local Self-Hosted Lab Template
+platform: self_hosted
+mode: self-hosted-lab
+authorization_ref: LOCAL-OWNER-LAB
+approved_domains:
+  - 127.0.0.1
+  - localhost
+excluded_paths:
+  - /reset
+allowed_schemes:
+  - http
+  - https
+allowed_ports:
+  - 3000
+  - 8080
+  - 8888
+allowed_methods:
+  - GET
+  - HEAD
+  - OPTIONS
+rate_limit_rps: 2.0
+max_requests: 50
+timeout_seconds: 5.0
+allow_private_lab_ips: false
+notes: Strictly isolated local lab config. Never mix with public bug bounty configs.
+last_verified_at: "2026-12-25T00:00:00Z"

@@ -1,0 +1,22 @@
+{
+  "program_name": "Example HackerOne Program",
+  "platform": "hackerone",
+  "mode": "bug-bounty-program",
+  "authorization_ref": "REPLACE-WITH-LIVE-PROGRAM-POLICY",
+  "program_url": "https://hackerone.com/example-program-placeholder",
+  "approved_domains": ["app.example.test", "api.example.test"],
+  "wildcard_domains": ["*.sandbox.example.test"],
+  "excluded_domains": ["status.sandbox.example.test"],
+  "excluded_paths": ["/logout", "/admin/delete"],
+  "allowed_schemes": ["https"],
+  "allowed_ports": [443],
+  "allowed_methods": ["GET", "HEAD", "OPTIONS"],
+  "rate_limit_rps": 1.0,
+  "max_requests": 50,
+  "timeout_seconds": 5.0,
+  "allow_private_lab_ips": false,
+  "testing_restrictions": ["No DoS", "No automated scanning", "No real user data access"],
+  "auth_requirements": "Use program-issued test accounts only",
+  "last_verified_at": "2026-12-25T00:00:00Z",
+  "expires_at": "2027-01-25T00:00:00Z"
+}

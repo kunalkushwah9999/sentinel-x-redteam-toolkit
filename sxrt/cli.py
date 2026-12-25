@@ -28,15 +28,24 @@ from sxrt.analysis.source_deps_reviewer import review_source_path
 from sxrt.importers.burp_importer import import_burp_file
 from sxrt.importers.sarif_converter import report_to_sarif, validate_sarif
 from sxrt.importers.zap_importer import import_zap_file
+from sxrt.checks.baseline_config_checks import run_local_lab_baseline
+from sxrt.engine.scope_guard import ScopeGuard, ScopeViolationError
 from sxrt.models import (
     EXIT_FINDINGS,
     EXIT_INPUT_ERROR,
     EXIT_OK,
     EXIT_RUNTIME_ERROR,
+    EXIT_SCOPE_ERROR,
     Finding,
     SecurityReport,
     atomic_write_text,
     configure_logging,
+)
+from sxrt.programs.program_config import (
+    import_bugcrowd_json,
+    import_hackerone_csv,
+    load_program_config,
+    validate_program_config,
 )
 from sxrt.reporting.bounty_readiness import validate_submission
 from sxrt.reporting.html_report import render_html_report
@@ -208,6 +217,35 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--existing", type=Path, default=None, help="Optional existing sxrt JSON report for duplicate check")
     _add_common_io(p)
 
+    p = sub.add_parser("program-validate", help="Validate multi-platform program config JSON/YAML (mode isolation, expiry, limits)")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("program-import", help="Normalize documented HackerOne CSV or Bugcrowd JSON scope export offline")
+    p.add_argument("input", type=Path)
+    p.add_argument("--source-format", choices=["hackerone-csv", "bugcrowd-json"], required=True)
+    p.add_argument("--name", required=True, help="Program display name")
+    p.add_argument("--url", default="", help="Optional program policy URL")
+    p.add_argument("--output", help="Optional normalized program JSON output path")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("scope-eval", help="Dry-run ScopeGuard decision audit for candidate URLs (zero HTTP requests)")
+    p.add_argument("program", type=Path)
+    p.add_argument("urls", nargs="+", help="Candidate URLs to evaluate")
+    p.add_argument("--method", default="GET")
+    p.add_argument("--audit-log", type=Path, default=None, help="Optional JSONL audit log path")
+    p.add_argument("--skip-dns", action="store_true", help="Evaluate URL rules offline without DNS lookup")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("lab-check", help="Loopback-only baseline header/cookie/CORS/API-doc checks for local labs")
+    p.add_argument("program", type=Path)
+    p.add_argument("base_url", help="Loopback lab base URL (localhost / 127.0.0.1 / ::1 only)")
+    p.add_argument("--path", action="append", default=[], help="Relative path to inspect (repeatable; defaults to /)")
+    p.add_argument("--no-docs", action="store_true", help="Skip /openapi.json /swagger.json /v3/api-docs check")
+    p.add_argument("--no-options", action="store_true", help="Skip OPTIONS Allow header check")
+    p.add_argument("--insecure-local-tls", action="store_true", help="Allow self-signed TLS on local loopback lab only")
+    _add_common_io(p)
+
     return parser
 
 
@@ -252,6 +290,40 @@ def main(argv: list[str] | None = None) -> int:
             _emit(rendered, args.output)
             return EXIT_OK
 
+        if cmd == "program-import":
+            if not args.input.exists():
+                logger.error("Export file not found: %s", args.input)
+                return EXIT_INPUT_ERROR
+            cfg = (
+                import_hackerone_csv(args.input, args.name, args.url)
+                if args.source_format == "hackerone-csv"
+                else import_bugcrowd_json(args.input, args.name, args.url)
+            )
+            _emit(json.dumps(cfg.to_dict(), indent=2) + "\n", args.output)
+            return EXIT_OK
+
+        if cmd == "scope-eval":
+            if not args.program.exists():
+                logger.error("Program config not found: %s", args.program)
+                return EXIT_INPUT_ERROR
+            cfg = load_program_config(args.program)
+            guard = (
+                ScopeGuard(cfg, resolver=None, audit_log_path=args.audit_log)
+                if args.skip_dns
+                else ScopeGuard(cfg, audit_log_path=args.audit_log)
+            )
+            results = []
+            blocked = 0
+            for u in args.urls:
+                try:
+                    guard.authorize_request(args.method, u)
+                    results.append({"url": u.split("?", 1)[0], "allowed": True, "reason": guard.decisions[-1].reason})
+                except ScopeViolationError as exc:
+                    blocked += 1
+                    results.append({"url": u.split("?", 1)[0], "allowed": False, "reason": str(exc)})
+            _emit(json.dumps({"mode": cfg.mode, "method": args.method.upper(), "results": results}, indent=2) + "\n", None)
+            return EXIT_OK if blocked == 0 else EXIT_SCOPE_ERROR
+
         report: SecurityReport
         if cmd == "dedup":
             missing = [str(p) for p in args.inputs if not p.exists()]
@@ -287,6 +359,22 @@ def main(argv: list[str] | None = None) -> int:
                 logger.error("Submission draft not found.")
                 return EXIT_INPUT_ERROR
             report = validate_submission(args.draft, args.existing)
+        elif cmd == "lab-check":
+            if not args.program.exists():
+                logger.error("Program config not found.")
+                return EXIT_INPUT_ERROR
+            cfg = load_program_config(args.program)
+            if cfg.mode != "self-hosted-lab":
+                logger.error("lab-check requires program.mode == 'self-hosted-lab'.")
+                return EXIT_SCOPE_ERROR
+            report = run_local_lab_baseline(
+                cfg,
+                args.base_url,
+                paths=args.path or ["/"],
+                check_api_docs=not args.no_docs,
+                check_options=not args.no_options,
+                verify_tls=not args.insecure_local_tls,
+            )
         else:
             if not args.input.exists():
                 logger.error("Input not found: %s", args.input)
@@ -303,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
                 "audit-auth": lambda p: review_auth_file(p),
                 "audit-source": lambda p: review_source_path(p),
                 "audit-js": lambda p: audit_js_path(p),
+                "program-validate": lambda p: validate_program_config(load_program_config(p), str(p)),
             }
             report = dispatch[cmd](args.input)
 
