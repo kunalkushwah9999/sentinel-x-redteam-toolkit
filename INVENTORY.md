@@ -1,4 +1,4 @@
-# Module Inventory (`v0.7.0`)
+# Module Inventory (`v0.8.0`)
 
 Honest status labels:
 - **Unit Tested**: Passed local `pytest` unit tests against positive and negative synthetic fixtures.
@@ -27,7 +27,16 @@ Honest status labels:
 | `sxrt/runtime/offline_mcp_server.py` | `mcp-serve` | Unit Tested | Pure-stdlib JSON-RPC 2.0 stdio MCP server (`initialize`, `ping`, `tools/list`, `tools/call`) exposing 8 offline-only tools confined to `--workspace` |
 | `docs/FEATURE_MATRIX.md` | *(docs)* | Verified | Honest status matrix covering all backlog capabilities |
 
-**Totals:** `41` implemented Python modules (`40` functional + CLI), `44` CLI subcommands, `10` pytest test files (`0` external live targets tested), `8` platform/lab example configs.
+## Batch 8 — 8-Repo Source Audit, RapiDAST Config Auditor, Formula-Safe CSV & Gemini Triage Adapter (`3` Functional Modules)
+
+| Module Path | CLI Subcommand(s) | Status | Notes |
+|---|---|---|---|
+| `sxrt/validators/rapidast_config_auditor.py` | `audit-rapidast` | Unit Tested | Original offline YAML hygiene check informed by Apache-2.0 RapiDAST v6 schema (zero code copied, zero execution) |
+| `sxrt/reporting/csv_report.py` | `report-csv` | Unit Tested | Formula-injection-safe (`=`, `+`, `-`, `@`, `\t`, `\r` neutralized), redacted CSV exporter + leak gate |
+| `sxrt/ai/gemini_triage_adapter.py` | `ai-triage` | Unit Tested | Offline deterministic default; optional opt-in `--send-to-gemini` via `GEMINI_API_KEY` env var + outbound leak gate (mock-tested) |
+| `docs/EIGHT_REPO_AUDIT.md` | *(docs)* | Verified | Live GitHub API source/license audit of all 8 requested repos |
+
+**Totals:** `44` implemented Python modules (`43` functional + CLI), `47` CLI subcommands, `11` pytest test files (`0` external live targets tested), `8` platform/lab example configs.
 
 ## Not Implemented (Excluded / Unsupported)
 

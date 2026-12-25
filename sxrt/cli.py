@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from sxrt import __version__
+from sxrt.ai.gemini_triage_adapter import DEFAULT_GEMINI_MODEL, run_gemini_triage
 from sxrt.ai.offline_planner import build_offline_plan
 from sxrt.ai.tool_registry import get_tool_registry
 from sxrt.analysis.api_schema_analyzer import analyze_schema_file
@@ -62,6 +63,7 @@ from sxrt.programs.program_config import (
     validate_program_config,
 )
 from sxrt.reporting.bounty_readiness import validate_submission
+from sxrt.reporting.csv_report import render_csv_report
 from sxrt.reporting.executive_report import render_executive_report
 from sxrt.reporting.html_report import render_html_report
 from sxrt.reporting.remediation_kb import lookup_cwe, render_bounty_draft_skeleton
@@ -71,6 +73,7 @@ from sxrt.runtime.offline_mcp_server import serve_stdio
 from sxrt.runtime.offline_runner import create_plan, execute_plan, get_run_status
 from sxrt.validation.finding_validator import validate_report_findings
 from sxrt.validators.nuclei_template_auditor import audit_templates_path
+from sxrt.validators.rapidast_config_auditor import audit_rapidast_file
 
 
 def _load_report(path: Path) -> SecurityReport:
@@ -364,6 +367,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--workspace", type=Path, required=True)
     p.add_argument("--log-level", default="WARNING")
 
+    p = sub.add_parser("audit-rapidast", help="Offline hygiene auditor for Red Hat RapiDAST YAML configs (zero execution)")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("report-csv", help="Export formula-injection-safe, redacted CSV report from sxrt JSON")
+    p.add_argument("input", type=Path)
+    p.add_argument("--output", help="Optional CSV output path")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("ai-triage", help="Read-only triage analysis (offline default; optional opt-in GEMINI_API_KEY)")
+    p.add_argument("input", type=Path)
+    p.add_argument("--send-to-gemini", action="store_true", help="Explicitly send redacted findings JSON to Gemini API")
+    p.add_argument("--model", default=DEFAULT_GEMINI_MODEL)
+    p.add_argument("--output", help="Optional JSON output path")
+    p.add_argument("--log-level", default="WARNING")
+
     return parser
 
 
@@ -465,6 +484,29 @@ def main(argv: list[str] | None = None) -> int:
 
         if cmd == "mcp-serve":
             return serve_stdio(args.workspace)
+
+        if cmd == "report-csv":
+            if not args.input.exists():
+                logger.error("Input not found: %s", args.input)
+                return EXIT_INPUT_ERROR
+            csv_text, leaks = render_csv_report(_load_report(args.input))
+            if leaks:
+                logger.error("Secret-leak gate triggered on CSV report: %s", leaks)
+                return EXIT_RUNTIME_ERROR
+            _emit(csv_text, args.output)
+            return EXIT_OK
+
+        if cmd == "ai-triage":
+            if not args.input.exists():
+                logger.error("Input not found: %s", args.input)
+                return EXIT_INPUT_ERROR
+            triage = run_gemini_triage(
+                _load_report(args.input),
+                send_to_gemini=args.send_to_gemini,
+                model=args.model,
+            )
+            _emit(json.dumps(triage, indent=2) + "\n", args.output)
+            return EXIT_OK
 
         if cmd == "executive-report":
             if not args.input.exists():
@@ -614,6 +656,7 @@ def main(argv: list[str] | None = None) -> int:
                 "audit-csp-cors": lambda p: evaluate_csp_cors_file(p),
                 "import-sarif": lambda p: import_sarif_file(p),
                 "validate-findings": lambda p: validate_report_findings(p),
+                "audit-rapidast": lambda p: audit_rapidast_file(p),
             }
             report = dispatch[cmd](args.input)
 
