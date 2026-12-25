@@ -1,0 +1,21 @@
+{
+  "program_name": "Example Authorized Lab Assessment",
+  "authorization_ref": "REPLACE-WITH-WRITTEN-TICKET-OR-PROGRAM-ID",
+  "program_url": "https://example.invalid/security-policy",
+  "testing_window": {
+    "start": "2026-01-01T00:00:00Z",
+    "end": "2026-01-15T23:59:59Z"
+  },
+  "approved_domains": [
+    "app.example.test",
+    "api.example.test"
+  ],
+  "excluded_domains": [
+    "payments.example.test"
+  ],
+  "excluded_paths": [
+    "/logout",
+    "/admin/delete"
+  ],
+  "rate_limit_rps": 2
+}
