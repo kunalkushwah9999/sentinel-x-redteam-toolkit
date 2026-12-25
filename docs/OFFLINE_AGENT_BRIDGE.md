@@ -37,6 +37,36 @@
 
 `planned` -> `awaiting_approval` -> `running` -> `completed` | `failed` | `stopped` | `blocked_by_scope`
 
+## Stdio MCP Server (`sxrt mcp-serve`)
+
+`sxrt` now ships a dependency-free, stdlib-only JSON-RPC 2.0 **stdio MCP server** (`sxrt/runtime/offline_mcp_server.py`):
+
+```bash
+python3 -m sxrt mcp-serve --workspace ./sxrt-workspaces
+```
+
+Exposed MCP tools (strictly offline & confined to `--workspace`):
+- `sxrt_registry`
+- `sxrt_kb_lookup`
+- `sxrt_engagement_init` / `sxrt_engagement_list`
+- `sxrt_plan_create`
+- `sxrt_run_plan` (requires `"approved": true`)
+- `sxrt_run_status`
+- `sxrt_run_offline_tool` (restricted strictly to `OFFLINE_DISPATCH`; blocks `lab-check`, `lab-api-check`, and unknown tools)
+
+Example MCP client JSON config:
+
+```json
+{
+  "mcpServers": {
+    "sxrt-offline": {
+      "command": "python3",
+      "args": ["-m", "sxrt", "mcp-serve", "--workspace", "./sxrt-workspaces"]
+    }
+  }
+}
+```
+
 ## Explicit Exclusions
 
 - No remote LLM provider uploads raw cookies, credentials, access tokens, or client data.

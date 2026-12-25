@@ -1,6 +1,6 @@
 # SENTINEL-X (`sentinel-x-redteam-toolkit`)
 
-Modular **Web & API security engineering toolkit** (`sxrt` v0.6.0) featuring offline bug bounty triage, multi-platform program scope governance, GraphQL/CSP/CORS static auditing, cross-tool correlation, SARIF v2.1.0 round-trip import/export, retest diffing, evidence-completeness validation, local JSON Schema tool registry, **isolated engagement workspaces with an approval-gated in-process offline runner**, executive reporting, strict `ScopeGuard` middleware, and **loopback-only** self-hosted lab baseline checks.
+Modular **Web & API security engineering toolkit** (`sxrt` v0.7.0) featuring offline bug bounty triage, multi-platform program scope governance, GraphQL/CSP/CORS static auditing, cross-tool correlation, SARIF v2.1.0 round-trip import/export, retest diffing, evidence-completeness validation, local JSON Schema tool registry, **isolated engagement workspaces with an approval-gated in-process offline runner and stdlib stdio MCP server (`mcp-serve`)**, executive reporting, strict `ScopeGuard` middleware, and **loopback-only** self-hosted lab baseline checks.
 
 > **Important Mode & Honesty Statement**
 > Despite the repository slug `sentinel-x-redteam-toolkit` (kept separate from [`kunalkushwah9999/sentinel-x-toolkit`](https://github.com/kunalkushwah9999/sentinel-x-toolkit)), `sxrt` strictly separates modes:
@@ -16,15 +16,17 @@ Modular **Web & API security engineering toolkit** (`sxrt` v0.6.0) featuring off
 - Never commit client permission documents, NDAs, internal domains, private scopes, tokens, cookies, or raw HTTP captures to a **public** repository.
 - Automated/imported/correlated findings are never auto-promoted to `verified`; `validate-findings` flags unbacked `verified` claims and secret leaks.
 
-## Implemented CLI Commands (`43` Subcommands)
+## Implemented CLI Commands (`44` Subcommands)
 
 - **Offline Importers & Exporters:** `import-zap`, `import-burp`, `import-sarif`, `sarif-export`, `sarif-validate`, `lint-nuclei`
 - **Multi-Platform Programs & ScopeGuard:** `program-validate`, `program-import` (`hackerone-csv`, `bugcrowd-json`, `intigriti-json`, `yeswehack-json`, `generic-csv`), `validate-scope`, `check-scope`, `project-status`, `scope-eval`
 - **Offline Analysis:** `audit-headers`, `audit-api`, `diff-openapi`, `audit-graphql`, `audit-csp-cors`, `audit-har-matrix`, `inventory`, `audit-js`, `audit-auth`, `audit-source`, `diff-responses`
 - **Correlation, Retesting & Validation:** `dedup`, `cvss`, `correlate`, `retest-diff`, `validate-findings`, `bounty-check`
-- **Local Registry, Planner & Offline Execution Runtime:** `registry`, `plan`, `kb-lookup`, `engagement-init`, `engagement-list`, `plan-create`, `run-plan --approved`, `run-status`
+- **Local Registry, Planner, Offline Runtime & MCP Server:** `registry`, `plan`, `kb-lookup`, `engagement-init`, `engagement-list`, `plan-create`, `run-plan --approved`, `run-status`, `mcp-serve`
 - **Reporting:** `report`, `report-html`, `draft-report`, `executive-report`
 - **Loopback-Only Local Lab Baseline:** `lab-check`, `lab-api-check`
+
+See [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md) for the honest capability matrix and [docs/OFFLINE_AGENT_BRIDGE.md](docs/OFFLINE_AGENT_BRIDGE.md) for stdio MCP usage.
 
 ## Quick Usage (Batch 6 Offline Runtime)
 

@@ -1,4 +1,4 @@
-# Module Inventory (`v0.6.0`)
+# Module Inventory (`v0.7.0`)
 
 Honest status labels:
 - **Unit Tested**: Passed local `pytest` unit tests against positive and negative synthetic fixtures.
@@ -20,7 +20,14 @@ Honest status labels:
 | `sxrt/runtime/engagement_store.py` | `engagement-init`, `engagement-list` | Unit Tested | Isolated `<workspace>/<id>/` directories, traversal guard, raw secret rejection |
 | `sxrt/runtime/offline_runner.py` | `plan-create`, `run-plan`, `run-status` | Unit Tested | Lifecycle states (`planned`, `awaiting_approval`, `running`, `completed`, `failed`, `stopped`, `blocked_by_scope`); in-process offline allowlist only (zero shell/subprocess/network); auto-correlates & builds executive Markdown |
 
-**Totals:** `40` implemented Python modules (`39` functional + CLI), `43` CLI subcommands, `9` pytest test files (`0` external live targets tested), `8` platform/lab example configs.
+## Batch 7 — Stdlib Offline MCP Bridge & Honest Feature Matrix (`1` Functional Module)
+
+| Module Path | CLI Subcommand(s) | Status | Notes |
+|---|---|---|---|
+| `sxrt/runtime/offline_mcp_server.py` | `mcp-serve` | Unit Tested | Pure-stdlib JSON-RPC 2.0 stdio MCP server (`initialize`, `ping`, `tools/list`, `tools/call`) exposing 8 offline-only tools confined to `--workspace` |
+| `docs/FEATURE_MATRIX.md` | *(docs)* | Verified | Honest status matrix covering all backlog capabilities |
+
+**Totals:** `41` implemented Python modules (`40` functional + CLI), `44` CLI subcommands, `10` pytest test files (`0` external live targets tested), `8` platform/lab example configs.
 
 ## Not Implemented (Excluded / Unsupported)
 
