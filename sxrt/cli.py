@@ -1,0 +1,261 @@
+"""Unified CLI entry point for SENTINEL-X (`sxrt`).
+
+All commands operate strictly offline on local exports, schemas, templates, configs,
+and source code — zero live probing, exploitation, or network requests.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from sxrt import __version__
+from sxrt.analysis.api_schema_analyzer import analyze_schema_file
+from sxrt.analysis.auth_jwt_config_reviewer import review_auth_file
+from sxrt.analysis.dedup_cwe_cvss import cvss31_base, deduplicate_reports
+from sxrt.analysis.endpoint_js_inventory import build_inventory
+from sxrt.analysis.headers_cookies_tls_baseline import assess_baseline_file
+from sxrt.analysis.response_diff import diff_responses
+from sxrt.analysis.scope_project_tracker import summarize_project, validate_scope_policy
+from sxrt.analysis.source_deps_reviewer import review_source_path
+from sxrt.importers.burp_importer import import_burp_file
+from sxrt.importers.sarif_converter import report_to_sarif, validate_sarif
+from sxrt.importers.zap_importer import import_zap_file
+from sxrt.models import (
+    EXIT_FINDINGS,
+    EXIT_INPUT_ERROR,
+    EXIT_OK,
+    EXIT_RUNTIME_ERROR,
+    Finding,
+    SecurityReport,
+    atomic_write_text,
+    configure_logging,
+)
+from sxrt.reporting.report_generator import build_evidence_manifest, render_markdown_report
+from sxrt.validators.nuclei_template_auditor import audit_templates_path
+
+
+def _load_report(path: Path) -> SecurityReport:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    findings = [
+        Finding(
+            rule_id=str(fd.get("rule_id") or "UNKNOWN"),
+            title=str(fd.get("title") or ""),
+            severity=str(fd.get("severity") or "info"),
+            status=str(fd.get("status") or "potential"),
+            target=str(fd.get("target") or ""),
+            description=str(fd.get("description") or ""),
+            remediation=str(fd.get("remediation") or ""),
+            cwe=fd.get("cwe"),
+            confidence=str(fd.get("confidence") or "medium"),
+            source_tool=str(fd.get("source_tool") or "sxrt"),
+            evidence=dict(fd.get("evidence") or {}),
+            false_positive_notes=str(fd.get("false_positive_notes") or ""),
+        )
+        for fd in (data.get("findings") or [])
+        if isinstance(fd, dict)
+    ]
+    return SecurityReport(
+        tool=str(data.get("tool") or path.stem),
+        version=str(data.get("version") or __version__),
+        mode=str(data.get("mode") or "offline"),
+        target=str(data.get("target") or str(path)),
+        started_at=str(data.get("started_at") or ""),
+        finished_at=str(data.get("finished_at") or ""),
+        findings=findings,
+        metadata=dict(data.get("metadata") or {}),
+        limitations=list(data.get("limitations") or []),
+        errors=list(data.get("errors") or []),
+    )
+
+
+def _emit(payload: str, output: str | None) -> None:
+    if output:
+        atomic_write_text(output, payload)
+    else:
+        sys.stdout.write(payload)
+
+
+def _format_report(report: SecurityReport, fmt: str) -> str:
+    if fmt == "json":
+        return json.dumps(report.to_dict(), indent=2) + "\n"
+    if fmt == "sarif":
+        return json.dumps(report_to_sarif(report), indent=2) + "\n"
+    return report.to_text()
+
+
+def _add_common_io(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--format", choices=["text", "json", "sarif"], default="json", help="Output format")
+    p.add_argument("--output", help="Optional output file path (atomic write)")
+    p.add_argument("--fail-on-findings", action="store_true", help="Exit 1 when any finding is reported")
+    p.add_argument("--log-level", default="WARNING", choices=["DEBUG", "INFO", "WARNING", "ERROR"])
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="sxrt",
+        description="SENTINEL-X defensive/offline Web & API security engineering CLI (zero active exploitation).",
+    )
+    parser.add_argument("--version", action="version", version=f"sxrt {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("import-zap", help="Import OWASP ZAP Traditional JSON report (redacted)")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("import-burp", help="Import Burp XML (<issues>/<items>) or JSON (defusedxml, redacted)")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("sarif-export", help="Convert an sxrt JSON report to SARIF v2.1.0")
+    p.add_argument("input", type=Path)
+    p.add_argument("--output", help="Optional output file path")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("sarif-validate", help="Structurally validate a SARIF v2.1.0 JSON file")
+    p.add_argument("input", type=Path)
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("lint-nuclei", help="Offline YAML validator for Nuclei templates (never executes)")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("dedup", help="Deduplicate multiple sxrt JSON reports & map CWE families")
+    p.add_argument("inputs", nargs="+", type=Path)
+    p.add_argument("--min-severity", choices=["info", "low", "medium", "high", "critical"], default="info")
+    _add_common_io(p)
+
+    p = sub.add_parser("cvss", help="Calculate deterministic FIRST CVSS v3.1 base score")
+    p.add_argument("vector", help="CVSS:3.1/AV:.../AC:.../PR:.../UI:.../S:.../C:.../I:.../A:...")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("validate-scope", help="Validate scope governance policy JSON offline")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("project-status", help="Summarize assessment finding lifecycle JSON")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("audit-headers", help="Assess HTTP headers, Set-Cookie flags & TLS metadata JSON/HAR")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("audit-api", help="Analyze OpenAPI, Swagger, Postman v2.1, or GraphQL SDL offline")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("inventory", help="Build URL/endpoint/JS/param inventory from local artifacts")
+    p.add_argument("input", type=Path)
+    p.add_argument("--allow-host", action="append", default=[], help="Approved host suffix for scope flagging")
+    _add_common_io(p)
+
+    p = sub.add_parser("audit-auth", help="Review JWT/JWKS/OAuth/OIDC config JSON or redacted token fixtures")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("audit-source", help="Run Python AST checks, secret fingerprinting & dep pinning review")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("diff-responses", help="Compare two saved local JSON/text HTTP response snapshots offline")
+    p.add_argument("baseline", type=Path)
+    p.add_argument("variant", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("report", help="Render redacted Markdown report with SHA-256 evidence manifest")
+    p.add_argument("input", type=Path)
+    p.add_argument("--evidence", nargs="*", type=Path, default=[], help="Artifact files to hash into manifest")
+    p.add_argument("--output", help="Optional Markdown output file")
+    p.add_argument("--log-level", default="WARNING")
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    logger = configure_logging("sxrt", getattr(args, "log_level", "WARNING"))
+    cmd = args.command
+
+    try:
+        if cmd == "cvss":
+            _emit(json.dumps(cvss31_base(args.vector), indent=2) + "\n", None)
+            return EXIT_OK
+
+        if cmd == "sarif-validate":
+            if not args.input.exists():
+                logger.error("Input not found: %s", args.input)
+                return EXIT_INPUT_ERROR
+            issues = validate_sarif(json.loads(args.input.read_text(encoding="utf-8")))
+            _emit(json.dumps({"valid": not issues, "issues": issues}, indent=2) + "\n", None)
+            return EXIT_OK if not issues else EXIT_FINDINGS
+
+        if cmd == "sarif-export":
+            if not args.input.exists():
+                logger.error("Input not found: %s", args.input)
+                return EXIT_INPUT_ERROR
+            sarif = report_to_sarif(_load_report(args.input))
+            _emit(json.dumps(sarif, indent=2) + "\n", args.output)
+            return EXIT_OK
+
+        if cmd == "report":
+            if not args.input.exists():
+                logger.error("Input not found: %s", args.input)
+                return EXIT_INPUT_ERROR
+            ev_paths = [p for p in args.evidence if p.exists()]
+            manifest = build_evidence_manifest(ev_paths) if ev_paths else None
+            md, leaks = render_markdown_report(_load_report(args.input), manifest)
+            if leaks:
+                logger.error("Secret-leak gate triggered on rendered report: %s", leaks)
+                return EXIT_RUNTIME_ERROR
+            _emit(md, args.output)
+            return EXIT_OK
+
+        report: SecurityReport
+        if cmd == "dedup":
+            missing = [str(p) for p in args.inputs if not p.exists()]
+            if missing:
+                logger.error("Missing input file(s): %s", missing)
+                return EXIT_INPUT_ERROR
+            report = deduplicate_reports(args.inputs, args.min_severity)
+        elif cmd == "diff-responses":
+            if not args.baseline.exists() or not args.variant.exists():
+                logger.error("Baseline or variant snapshot not found.")
+                return EXIT_INPUT_ERROR
+            report = diff_responses(args.baseline, args.variant)
+        else:
+            if not args.input.exists():
+                logger.error("Input not found: %s", args.input)
+                return EXIT_INPUT_ERROR
+            dispatch: dict[str, Any] = {
+                "import-zap": lambda p: import_zap_file(p),
+                "import-burp": lambda p: import_burp_file(p),
+                "lint-nuclei": lambda p: audit_templates_path(p),
+                "validate-scope": lambda p: validate_scope_policy(json.loads(p.read_text(encoding="utf-8")), str(p)),
+                "project-status": lambda p: summarize_project(p),
+                "audit-headers": lambda p: assess_baseline_file(p),
+                "audit-api": lambda p: analyze_schema_file(p),
+                "inventory": lambda p: build_inventory(p, args.allow_host),
+                "audit-auth": lambda p: review_auth_file(p),
+                "audit-source": lambda p: review_source_path(p),
+            }
+            report = dispatch[cmd](args.input)
+
+        _emit(_format_report(report, args.format), args.output)
+        if args.fail_on_findings and report.findings:
+            return EXIT_FINDINGS
+        return EXIT_OK
+    except (ValueError, json.JSONDecodeError) as exc:
+        logger.error("Invalid input: %s", exc)
+        return EXIT_INPUT_ERROR
+    except Exception as exc:
+        logger.error("Runtime error: %s", exc)
+        return EXIT_RUNTIME_ERROR
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
