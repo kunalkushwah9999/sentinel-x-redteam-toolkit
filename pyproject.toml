@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sentinel-x-redteam-toolkit"
-version = "0.5.0"
+version = "0.6.0"
 description = "Modular defensive Web & API security engineering toolkit (ZAP/Burp/Nuclei-template/SARIF/API/Scope/Reporting)."
 readme = "README.md"
 license = { text = "MIT" }

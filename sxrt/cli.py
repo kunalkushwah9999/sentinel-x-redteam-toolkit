@@ -66,6 +66,8 @@ from sxrt.reporting.executive_report import render_executive_report
 from sxrt.reporting.html_report import render_html_report
 from sxrt.reporting.remediation_kb import lookup_cwe, render_bounty_draft_skeleton
 from sxrt.reporting.report_generator import build_evidence_manifest, render_markdown_report
+from sxrt.runtime.engagement_store import init_engagement, list_engagements
+from sxrt.runtime.offline_runner import create_plan, execute_plan, get_run_status
 from sxrt.validation.finding_validator import validate_report_findings
 from sxrt.validators.nuclei_template_auditor import audit_templates_path
 
@@ -325,6 +327,38 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--insecure-local-tls", action="store_true", help="Allow self-signed TLS on local loopback lab only")
     _add_common_io(p)
 
+    p = sub.add_parser("engagement-init", help="Initialize an isolated local engagement workspace (rejects raw secrets)")
+    p.add_argument("--workspace", type=Path, required=True)
+    p.add_argument("--id", required=True, dest="engagement_id")
+    p.add_argument("--name", required=True)
+    p.add_argument("--platform", default="self_hosted")
+    p.add_argument("--notes", default="")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("engagement-list", help="List isolated local engagements inside a workspace")
+    p.add_argument("--workspace", type=Path, required=True)
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("plan-create", help="Create an approval-gated offline execution plan inside an engagement")
+    p.add_argument("--workspace", type=Path, required=True)
+    p.add_argument("--id", required=True, dest="engagement_id")
+    p.add_argument("artifacts", type=Path)
+    p.add_argument("--program", type=Path, default=None)
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("run-plan", help="Execute an approved offline plan in-process (zero shell, zero external network)")
+    p.add_argument("--workspace", type=Path, required=True)
+    p.add_argument("--id", required=True, dest="engagement_id")
+    p.add_argument("--plan", required=True, dest="plan_id")
+    p.add_argument("--approved", action="store_true", help="Explicit approval required to run offline plan steps")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("run-status", help="Inspect status and report paths for an engagement run")
+    p.add_argument("--workspace", type=Path, required=True)
+    p.add_argument("--id", required=True, dest="engagement_id")
+    p.add_argument("--run-id", required=True)
+    p.add_argument("--log-level", default="WARNING")
+
     return parser
 
 
@@ -391,6 +425,37 @@ def main(argv: list[str] | None = None) -> int:
         if cmd == "plan":
             plan = build_offline_plan(args.artifacts, args.program)
             _emit(json.dumps(plan, indent=2) + "\n", args.output)
+            return EXIT_OK
+
+        if cmd == "engagement-init":
+            ctx = init_engagement(args.workspace, args.engagement_id, name=args.name, platform=args.platform, notes=args.notes)
+            _emit(json.dumps(ctx, indent=2) + "\n", None)
+            return EXIT_OK
+
+        if cmd == "engagement-list":
+            _emit(json.dumps({"engagements": list_engagements(args.workspace)}, indent=2) + "\n", None)
+            return EXIT_OK
+
+        if cmd == "plan-create":
+            plan = create_plan(args.workspace, args.engagement_id, args.artifacts, args.program)
+            _emit(json.dumps(plan, indent=2) + "\n", None)
+            return EXIT_OK
+
+        if cmd == "run-plan":
+            try:
+                rec = execute_plan(args.workspace, args.engagement_id, args.plan_id, approved=args.approved)
+            except PermissionError as exc:
+                logger.error("%s", exc)
+                return EXIT_SCOPE_ERROR
+            _emit(json.dumps(rec, indent=2) + "\n", None)
+            if rec["status"] == "blocked_by_scope":
+                return EXIT_SCOPE_ERROR
+            if rec["status"] == "failed":
+                return EXIT_RUNTIME_ERROR
+            return EXIT_OK
+
+        if cmd == "run-status":
+            _emit(json.dumps(get_run_status(args.workspace, args.engagement_id, args.run_id), indent=2) + "\n", None)
             return EXIT_OK
 
         if cmd == "executive-report":
