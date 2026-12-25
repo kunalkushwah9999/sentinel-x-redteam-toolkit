@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from sxrt import __version__
+from sxrt.ai.offline_planner import build_offline_plan
+from sxrt.ai.tool_registry import get_tool_registry
 from sxrt.analysis.api_schema_analyzer import analyze_schema_file
 from sxrt.analysis.auth_jwt_config_reviewer import review_auth_file
 from sxrt.analysis.csp_cors_evaluator import evaluate_csp_cors_file
@@ -26,13 +28,16 @@ from sxrt.analysis.headers_cookies_tls_baseline import assess_baseline_file
 from sxrt.analysis.js_sourcemap_secrets import audit_js_path
 from sxrt.analysis.openapi_diff import diff_openapi_specs
 from sxrt.analysis.response_diff import diff_responses
+from sxrt.analysis.retest_diff import diff_retest_reports
 from sxrt.analysis.scope_matcher import check_scope_targets
 from sxrt.analysis.scope_project_tracker import summarize_project, validate_scope_policy
 from sxrt.analysis.source_deps_reviewer import review_source_path
 from sxrt.importers.burp_importer import import_burp_file
 from sxrt.importers.sarif_converter import report_to_sarif, validate_sarif
+from sxrt.importers.sarif_importer import import_sarif_file
 from sxrt.importers.zap_importer import import_zap_file
 from sxrt.checks.baseline_config_checks import run_local_lab_baseline
+from sxrt.checks.lab_api_baseline import run_lab_api_baseline
 from sxrt.engine.scope_guard import ScopeGuard, ScopeViolationError
 from sxrt.models import (
     EXIT_FINDINGS,
@@ -57,9 +62,11 @@ from sxrt.programs.program_config import (
     validate_program_config,
 )
 from sxrt.reporting.bounty_readiness import validate_submission
+from sxrt.reporting.executive_report import render_executive_report
 from sxrt.reporting.html_report import render_html_report
 from sxrt.reporting.remediation_kb import lookup_cwe, render_bounty_draft_skeleton
 from sxrt.reporting.report_generator import build_evidence_manifest, render_markdown_report
+from sxrt.validation.finding_validator import validate_report_findings
 from sxrt.validators.nuclei_template_auditor import audit_templates_path
 
 
@@ -282,6 +289,42 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--output", help="Optional Markdown output path")
     p.add_argument("--log-level", default="WARNING")
 
+    p = sub.add_parser("registry", help="Export machine-readable JSON Schema registry of implemented sxrt tools")
+    p.add_argument("--tool", default=None, help="Optional single tool name to inspect")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("plan", help="Generate approval-gated offline triage plan from local artifacts (zero remote AI)")
+    p.add_argument("artifacts", type=Path)
+    p.add_argument("--program", type=Path, default=None, help="Optional program config JSON/YAML")
+    p.add_argument("--output", help="Optional JSON output path")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("import-sarif", help="Import OASIS SARIF v2.1.0 report into redacted sxrt JSON (status potential)")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("retest-diff", help="Compare baseline vs retest sxrt JSON reports offline")
+    p.add_argument("baseline", type=Path)
+    p.add_argument("retest", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("validate-findings", help="Check sxrt JSON report for evidence completeness, secret leaks & verified-status honesty")
+    p.add_argument("input", type=Path)
+    _add_common_io(p)
+
+    p = sub.add_parser("executive-report", help="Render executive summary & status-honesty remediation roadmap (Markdown/JSON)")
+    p.add_argument("input", type=Path)
+    p.add_argument("--format", choices=["markdown", "json"], default="markdown")
+    p.add_argument("--output", help="Optional output path")
+    p.add_argument("--log-level", default="WARNING")
+
+    p = sub.add_parser("lab-api-check", help="Loopback-only HEAD/GET parity, JSON Content-Type/nosniff & GraphQL presence check")
+    p.add_argument("program", type=Path)
+    p.add_argument("base_url", help="Loopback lab base URL (localhost / 127.0.0.1 / ::1 only)")
+    p.add_argument("--path", action="append", default=[], help="Relative path to inspect (repeatable; defaults to /)")
+    p.add_argument("--insecure-local-tls", action="store_true", help="Allow self-signed TLS on local loopback lab only")
+    _add_common_io(p)
+
     return parser
 
 
@@ -338,6 +381,29 @@ def main(argv: list[str] | None = None) -> int:
             _emit(render_bounty_draft_skeleton(_load_report(args.input)), args.output)
             return EXIT_OK
 
+        if cmd == "registry":
+            reg = get_tool_registry(args.tool)
+            _emit(json.dumps(reg, indent=2) + "\n", None)
+            if args.tool and not reg.get("found"):
+                return EXIT_FINDINGS
+            return EXIT_OK
+
+        if cmd == "plan":
+            plan = build_offline_plan(args.artifacts, args.program)
+            _emit(json.dumps(plan, indent=2) + "\n", args.output)
+            return EXIT_OK
+
+        if cmd == "executive-report":
+            if not args.input.exists():
+                logger.error("Input not found: %s", args.input)
+                return EXIT_INPUT_ERROR
+            rendered, leaks = render_executive_report(_load_report(args.input), args.format)
+            if leaks:
+                logger.error("Secret-leak gate triggered on executive report: %s", leaks)
+                return EXIT_RUNTIME_ERROR
+            _emit(rendered, args.output)
+            return EXIT_OK
+
         if cmd == "program-import":
             if not args.input.exists():
                 logger.error("Export file not found: %s", args.input)
@@ -391,6 +457,11 @@ def main(argv: list[str] | None = None) -> int:
                 logger.error("Missing input file(s): %s", missing)
                 return EXIT_INPUT_ERROR
             report = correlate_reports(args.inputs)
+        elif cmd == "retest-diff":
+            if not args.baseline.exists() or not args.retest.exists():
+                logger.error("Baseline or retest report not found.")
+                return EXIT_INPUT_ERROR
+            report = diff_retest_reports(args.baseline, args.retest)
         elif cmd == "diff-responses":
             if not args.baseline.exists() or not args.variant.exists():
                 logger.error("Baseline or variant snapshot not found.")
@@ -435,6 +506,20 @@ def main(argv: list[str] | None = None) -> int:
                 check_options=not args.no_options,
                 verify_tls=not args.insecure_local_tls,
             )
+        elif cmd == "lab-api-check":
+            if not args.program.exists():
+                logger.error("Program config not found.")
+                return EXIT_INPUT_ERROR
+            cfg = load_program_config(args.program)
+            if cfg.mode != "self-hosted-lab":
+                logger.error("lab-api-check requires program.mode == 'self-hosted-lab'.")
+                return EXIT_SCOPE_ERROR
+            report = run_lab_api_baseline(
+                cfg,
+                args.base_url,
+                paths=args.path or ["/"],
+                verify_tls=not args.insecure_local_tls,
+            )
         else:
             if not args.input.exists():
                 logger.error("Input not found: %s", args.input)
@@ -454,6 +539,8 @@ def main(argv: list[str] | None = None) -> int:
                 "program-validate": lambda p: validate_program_config(load_program_config(p), str(p)),
                 "audit-graphql": lambda p: audit_graphql_path(p),
                 "audit-csp-cors": lambda p: evaluate_csp_cors_file(p),
+                "import-sarif": lambda p: import_sarif_file(p),
+                "validate-findings": lambda p: validate_report_findings(p),
             }
             report = dispatch[cmd](args.input)
 
